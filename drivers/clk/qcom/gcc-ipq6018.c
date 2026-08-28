@@ -975,6 +975,7 @@ static struct clk_rcg2 nss_crypto_clk_src = {
 		.name = "nss_crypto_clk_src",
 		.parent_data = gcc_xo_nss_crypto_pll_gpll0,
 		.num_parents = 3,
+		.flags = CLK_OPS_PARENT_ENABLE,
 		.ops = &clk_rcg2_ops,
 	},
 };
