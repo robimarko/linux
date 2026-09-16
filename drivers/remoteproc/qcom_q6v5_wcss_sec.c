@@ -264,6 +264,7 @@ static int wcss_sec_probe(struct platform_device *pdev)
 	const char **firmware;
 	struct wcss_sec *wcss;
 	struct clk *sleep_clk;
+	struct clk *qdss_clk;
 	struct clk *prng_clk;
 	struct clk *int_clk;
 	struct rproc *rproc;
@@ -309,6 +310,11 @@ static int wcss_sec_probe(struct platform_device *pdev)
 	if (IS_ERR(prng_clk))
 		return dev_err_probe(&pdev->dev, PTR_ERR(prng_clk),
 				     "Failed to get prng clock\n");
+
+	qdss_clk = devm_clk_get_optional_enabled(&pdev->dev, "qdss");
+	if (IS_ERR(qdss_clk))
+		return dev_err_probe(&pdev->dev, PTR_ERR(qdss_clk),
+				     "Failed to get QDSS clock\n");
 
 	wcss->q6.kick_on_ready_fall = desc->kick_on_ready_fall;
 	ret = qcom_q6v5_init(&wcss->q6, pdev, rproc,
