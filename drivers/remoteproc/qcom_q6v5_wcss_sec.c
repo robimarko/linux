@@ -347,6 +347,11 @@ static const struct wcss_data wcss_sec_ipq5332_res_init = {
 	.ss_name = "q6wcss",
 };
 
+static const struct wcss_data wcss_sec_ipq6018_res_init = {
+	.pasid = WCSS_PAS_ID,
+	.ss_name = "wcnss",
+};
+
 static const struct wcss_data wcss_sec_ipq9574_res_init = {
 	.pasid = WCSS_PAS_ID,
 	.ss_name = "q6wcss",
@@ -355,6 +360,7 @@ static const struct wcss_data wcss_sec_ipq9574_res_init = {
 static const struct of_device_id wcss_sec_of_match[] = {
 	{ .compatible = "qcom,ipq5018-wcss-sec-pil", .data = &wcss_sec_ipq5332_res_init },
 	{ .compatible = "qcom,ipq5332-wcss-sec-pil", .data = &wcss_sec_ipq5332_res_init },
+	{ .compatible = "qcom,ipq6018-wcss-sec-pil", .data = &wcss_sec_ipq6018_res_init },
 	{ .compatible = "qcom,ipq8074-wcss-sec-pil", .data = &wcss_sec_ipq9574_res_init },
 	{ .compatible = "qcom,ipq9574-wcss-sec-pil", .data = &wcss_sec_ipq9574_res_init },
 	{ },
