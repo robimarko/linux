@@ -6,6 +6,7 @@
 
 #include "ipq8074.dtsi"
 #include "ipq8074-ess.dtsi"
+#include "pmp8074.dtsi"
 #include <dt-bindings/gpio/gpio.h>
 
 / {
@@ -21,6 +22,12 @@
 		device_type = "memory";
 		reg = <0x0 0x40000000 0x0 0x20000000>;
 	};
+};
+
+&apc_cpr {
+	vdd-supply = <&s3>;
+
+	status = "okay";
 };
 
 &blsp1_spi1 {
