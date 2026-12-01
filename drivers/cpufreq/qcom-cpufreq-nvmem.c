@@ -55,6 +55,7 @@ struct qcom_cpufreq_match_data {
 			   struct qcom_cpufreq_drv *drv);
 	const char **pd_names;
 	unsigned int num_pd_names;
+	bool optional_pd;
 };
 
 struct qcom_cpufreq_drv_cpu {
@@ -463,6 +464,9 @@ static const struct qcom_cpufreq_match_data match_data_qcs404 = {
 
 static const struct qcom_cpufreq_match_data match_data_ipq6018 = {
 	.get_version = qcom_cpufreq_ipq6018_name_version,
+	.optional_pd = true,
+	.pd_names = (const char *[]) { "cpr" },
+	.num_pd_names = 1,
 };
 
 static const struct qcom_cpufreq_match_data match_data_ipq8064 = {
@@ -564,7 +568,9 @@ static int qcom_cpufreq_probe(struct platform_device *pdev)
 			}
 		}
 
-		if (drv->data->pd_names) {
+		if (drv->data->pd_names &&
+		    (!drv->data->optional_pd ||
+		     of_property_present(cpu_dev->of_node, "power-domain-names"))) {
 			struct dev_pm_domain_attach_data attach_data = {
 				.pd_names = drv->data->pd_names,
 				.num_pd_names = drv->data->num_pd_names,
