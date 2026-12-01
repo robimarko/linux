@@ -462,6 +462,8 @@ static const struct qcom_cpufreq_match_data match_data_qcs404 = {
 
 static const struct qcom_cpufreq_match_data match_data_ipq6018 = {
 	.get_version = qcom_cpufreq_ipq6018_name_version,
+	.pd_names = (const char *[]) { "cpr" },
+	.num_pd_names = 1,
 };
 
 static const struct qcom_cpufreq_match_data match_data_ipq8064 = {
