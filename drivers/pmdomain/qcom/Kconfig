@@ -25,12 +25,13 @@ config QCOM_CPR4
 	depends on PM
 	depends on NVMEM
 	depends on REGULATOR
+	depends on QCOM_SMEM
 	select REGMAP
 	select PM_OPP
 	select PM_GENERIC_DOMAINS
 	help
-	  Say Y here to enable CPRv4 voltage control on supported
-	  Qualcomm SoCs. The controller uses ring oscillator measurements to
+	  Say Y here to enable CPRv4 voltage control on Qualcomm IPQ8074
+	  SoCs. The controller uses ring oscillator measurements to
 	  adjust the CPU supply voltage within the limits of each operating
 	  point. The driver reads calibration fuses and exposes voltage levels
 	  as power domain performance states for CPU frequency scaling.
