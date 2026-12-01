@@ -6,20 +6,8 @@
 
 #include "ipq6018.dtsi"
 
-&cpu0 {
-	cpu-supply = <&mp5496_s2>;
-};
-
-&cpu1 {
-	cpu-supply = <&mp5496_s2>;
-};
-
-&cpu2 {
-	cpu-supply = <&mp5496_s2>;
-};
-
-&cpu3 {
-	cpu-supply = <&mp5496_s2>;
+&apc_cpr {
+	vdd-supply = <&mp5496_s2>;
 };
 
 &rpm_requests {
@@ -27,7 +15,7 @@
 		compatible = "qcom,rpm-mp5496-regulators";
 
 		mp5496_s2: s2 {
-			regulator-min-microvolt = <725000>;
+			regulator-min-microvolt = <600000>;
 			regulator-max-microvolt = <1062500>;
 			regulator-always-on;
 		};
