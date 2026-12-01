@@ -8,15 +8,18 @@ title: Qualcomm Core Power Reduction v4 (CPRv4) voltage controller
 
 description:
   Qualcomm CPRv4 controllers measure ring oscillators in a voltage domain
-  and adjust the supply within limits derived from SoC fuses. The IPQ8074 APSS controller
-  provides one power domain for CPU performance states.
+  and adjust the supply within limits derived from SoC fuses. The IPQ6018
+  and IPQ8074 APSS controllers provide one power domain for CPU performance
+  states.
 
 maintainers:
   - Robert Marko <robimarko@gmail.com>
 
 properties:
   compatible:
-    const: qcom,ipq8074-cpr4
+    enum:
+      - qcom,ipq6018-cpr4
+      - qcom,ipq8074-cpr4
 
   reg:
     maxItems: 1
@@ -32,6 +35,10 @@ properties:
   qcom,apm-ctrl:
     $ref: /schemas/types.yaml#/definitions/phandle
     description: APCS global block containing the APSS array power mux
+
+  qcom,mem-acc-ctrl:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: TCSR block controlling IPQ6018 APSS memory access
 
   qcom,cpr-mode:
     $ref: /schemas/types.yaml#/definitions/phandle-array
@@ -90,6 +97,15 @@ properties:
       - const: cpr0_quotient_offset4
       - const: speedbin
       - const: fusing-revision
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          const: qcom,ipq6018-cpr4
+    then:
+      required:
+        - qcom,mem-acc-ctrl
 
 required:
   - compatible
