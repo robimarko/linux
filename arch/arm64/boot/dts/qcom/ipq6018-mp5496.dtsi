@@ -6,20 +6,64 @@
 
 #include "ipq6018.dtsi"
 
+&apc_cpr {
+	vdd-supply = <&mp5496_s2>;
+
+	status = "okay";
+};
+
 &cpu0 {
-	cpu-supply = <&mp5496_s2>;
+	power-domains = <&apc_cpr 0>;
+	power-domain-names = "cpr";
 };
 
 &cpu1 {
-	cpu-supply = <&mp5496_s2>;
+	power-domains = <&apc_cpr 0>;
+	power-domain-names = "cpr";
 };
 
 &cpu2 {
-	cpu-supply = <&mp5496_s2>;
+	power-domains = <&apc_cpr 0>;
+	power-domain-names = "cpr";
 };
 
 &cpu3 {
-	cpu-supply = <&mp5496_s2>;
+	power-domains = <&apc_cpr 0>;
+	power-domain-names = "cpr";
+};
+
+&cpu_opp_table {
+	opp-864000000 {
+		required-opps = <&cpr_opp1>;
+	};
+
+	opp-1056000000 {
+		required-opps = <&cpr_opp2>;
+	};
+
+	opp-1200000000 {
+		required-opps = <&cpr_opp3>;
+	};
+
+	opp-1320000000 {
+		required-opps = <&cpr_opp3>;
+	};
+
+	opp-1440000000 {
+		required-opps = <&cpr_opp4>;
+	};
+
+	opp-1512000000 {
+		required-opps = <&cpr_opp5>;
+	};
+
+	opp-1608000000 {
+		required-opps = <&cpr_opp5>;
+	};
+
+	opp-1800000000 {
+		required-opps = <&cpr_opp6>;
+	};
 };
 
 &rpm_requests {
@@ -27,7 +71,7 @@
 		compatible = "qcom,rpm-mp5496-regulators";
 
 		mp5496_s2: s2 {
-			regulator-min-microvolt = <725000>;
+			regulator-min-microvolt = <600000>;
 			regulator-max-microvolt = <1062500>;
 			regulator-always-on;
 		};
