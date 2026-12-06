@@ -2731,6 +2731,99 @@ static const struct cpr_desc ipq8074_cpr_desc = {
 	.threads = (const struct cpr_thread_desc *[]) { &ipq8074_thread },
 };
 
+/*
+ * The IPQ8074 NPU (NSS core) rail has no CPR controller: each corner runs
+ * at its fused open-loop voltage, clamped to the corner's floor and
+ * ceiling. Fuse corner 1 is NOM, characterised at 1497.6 MHz, fuse
+ * corner 2 TURBO at 1689.6 MHz.
+ */
+static const struct fuse_corner_data ipq8074_npu_fuse_corners[] = {
+	{ .ref_uV = 912000, .min_uV = 752000, .max_uV = 912000,
+	  .max_freq = 1497600000 },
+	{ .ref_uV = 992000, .min_uV = 792000, .max_uV = 992000,
+	  .max_freq = 1689600000 },
+};
+
+static const u8 ipq8074_npu_fuse_corner_map[] = { 0, 1 };
+
+static const struct cpr_thread_desc ipq8074_npu_thread = {
+	.init_voltage_step = 8000,
+	.init_voltage_width = 6,
+	.num_fuse_corners = ARRAY_SIZE(ipq8074_npu_fuse_corners),
+	.fuse_corner_data = ipq8074_npu_fuse_corners,
+	.num_corner_levels = ARRAY_SIZE(ipq8074_npu_fuse_corner_map),
+	.fuse_corner_map = ipq8074_npu_fuse_corner_map,
+};
+
+/* The fuse corners a variant runs: IPQ8172, IPQ8173 and IPQ8174 NOM only. */
+static int ipq8074_npu_get_supported_hw(struct cpr_drv *drv)
+{
+	u32 soc_id;
+	int ret;
+
+	ret = qcom_smem_get_soc_id(&soc_id);
+	if (ret)
+		return ret;
+
+	switch (soc_id) {
+	case QCOM_ID_IPQ8172:
+	case QCOM_ID_IPQ8173:
+	case QCOM_ID_IPQ8174:
+		drv->supported_hw = BIT(0);
+		break;
+	default:
+		drv->supported_hw = BIT(0) | BIT(1);
+		break;
+	}
+
+	return 0;
+}
+
+/*
+ * The part type is 1 when the fused TURBO voltage is above 832 mV. Both
+ * corners get +40 mV, and type 1 parts need +35 mV (NOM) and +27 mV
+ * (TURBO) more below 0 C.
+ */
+static int ipq8074_npu_init_fuse_data(struct cpr_thread *thread)
+{
+	static const int cold_uV[] = { 35000, 27000 };
+	struct cpr_drv *drv = thread->drv;
+	bool part_type;
+	unsigned int i;
+	int turbo_uV;
+
+	turbo_uV = cpr_read_fuse_uV(ipq8074_npu_thread.init_voltage_width,
+				    ipq8074_npu_thread.init_voltage_step,
+				    thread->fuse_data[1].ref_uV, 0,
+				    drv->fuse_ref_uV ? NULL : "cpr0_init_voltage2",
+				    drv->dev);
+	if (turbo_uV < 0)
+		return turbo_uV;
+	part_type = turbo_uV > 832000;
+
+	for (i = 0; i < ARRAY_SIZE(ipq8074_npu_fuse_corners); i++) {
+		thread->fuse_data[i].volt_oloop_adjust = 40000;
+		thread->fuse_data[i].volt_cold_adjust =
+			part_type ? cold_uV[i] : 0;
+	}
+
+	dev_dbg(drv->dev, "part type %d\n", part_type);
+
+	return 0;
+}
+
+static const struct cpr_desc ipq8074_npu_cpr_desc = {
+	.num_threads = 1,
+	.cpr_base_voltage = 752000,
+	.cpr_max_voltage = 992000,
+	.vreg_step_fixed = 8000,
+	.get_supported_hw = ipq8074_npu_get_supported_hw,
+	.init_fuse_data = ipq8074_npu_init_fuse_data,
+	.open_loop = true,
+	.cpr_mode_shift = 6,
+	.threads = (const struct cpr_thread_desc *[]) { &ipq8074_npu_thread },
+};
+
 /* IPQ6018 APSS has four fuse corners mapped to six performance levels. */
 static const int ipq6018_ro_scaling[][CPR4_RO_COUNT] = {
 	{
@@ -2841,6 +2934,7 @@ static const struct cpr_desc ipq6018_cpr_desc = {
 static const struct of_device_id cpr4_match_table[] = {
 	{ .compatible = "qcom,ipq6018-cpr4", .data = &ipq6018_cpr_desc },
 	{ .compatible = "qcom,ipq8074-cpr4", .data = &ipq8074_cpr_desc },
+	{ .compatible = "qcom,ipq8074-cpr4-npu", .data = &ipq8074_npu_cpr_desc },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, cpr4_match_table);
