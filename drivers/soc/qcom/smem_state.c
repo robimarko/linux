@@ -57,6 +57,26 @@ int qcom_smem_state_update_bits(struct qcom_smem_state *state,
 }
 EXPORT_SYMBOL_GPL(qcom_smem_state_update_bits);
 
+/**
+ * qcom_smem_state_request_restart() - Signal a host-initiated restart to the peer
+ * @state: state handle acquired by calling qcom_smem_state_get()
+ *
+ * The provider sends the request without waiting for a peer reply.
+ *
+ * Return: 0 on success or a negative error code.
+ */
+int qcom_smem_state_request_restart(struct qcom_smem_state *state)
+{
+	if (state->orphan)
+		return -ENXIO;
+
+	if (!state->ops.request_restart)
+		return -EOPNOTSUPP;
+
+	return state->ops.request_restart(state->priv);
+}
+EXPORT_SYMBOL_GPL(qcom_smem_state_request_restart);
+
 static struct qcom_smem_state *of_node_to_state(struct device_node *np)
 {
 	struct qcom_smem_state *state;

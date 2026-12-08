@@ -128,6 +128,7 @@ struct smp2p_entry {
  * @ssr_ack_enabled: SMP2P_FEATURE_SSR_ACK feature is supported and was enabled
  * @ssr_ack: current cached state of the local ack bit
  * @negotiation_done: whether negotiating finished
+ * @ssr_lock: serializes updates to the outbound restart flags
  * @local_pid:	processor id of the inbound edge
  * @remote_pid:	processor id of the outbound edge
  * @ipc_regmap:	regmap for the outbound ipc
@@ -151,6 +152,7 @@ struct qcom_smp2p {
 	bool ssr_ack_enabled;
 	bool ssr_ack;
 	bool negotiation_done;
+	spinlock_t ssr_lock;
 
 	unsigned local_pid;
 	unsigned remote_pid;
@@ -169,17 +171,21 @@ struct qcom_smp2p {
 #define CREATE_TRACE_POINTS
 #include "trace-smp2p.h"
 
-static void qcom_smp2p_kick(struct qcom_smp2p *smp2p)
+static int qcom_smp2p_kick(struct qcom_smp2p *smp2p)
 {
+	int ret;
+
 	/* Make sure any updated data is written before the kick */
 	wmb();
 
 	if (smp2p->mbox_chan) {
-		mbox_send_message(smp2p->mbox_chan, NULL);
+		ret = mbox_send_message(smp2p->mbox_chan, NULL);
 		mbox_client_txdone(smp2p->mbox_chan, 0);
-	} else {
-		regmap_write(smp2p->ipc_regmap, smp2p->ipc_offset, BIT(smp2p->ipc_bit));
+		return ret < 0 ? ret : 0;
 	}
+
+	return regmap_write(smp2p->ipc_regmap, smp2p->ipc_offset,
+			    BIT(smp2p->ipc_bit));
 }
 
 static bool qcom_smp2p_check_ssr(struct qcom_smp2p *smp2p)
@@ -209,15 +215,18 @@ static bool qcom_smp2p_check_ssr(struct qcom_smp2p *smp2p)
 static void qcom_smp2p_do_ssr_ack(struct qcom_smp2p *smp2p)
 {
 	struct smp2p_smem_item *out = smp2p->out;
+	unsigned long flags;
 	u32 val;
 
 	trace_smp2p_ssr_ack(smp2p->dev);
 	smp2p->ssr_ack = !smp2p->ssr_ack;
 
-	val = out->flags & ~BIT(SMP2P_FLAGS_RESTART_ACK_BIT);
+	spin_lock_irqsave(&smp2p->ssr_lock, flags);
+	val = READ_ONCE(out->flags) & ~BIT(SMP2P_FLAGS_RESTART_ACK_BIT);
 	if (smp2p->ssr_ack)
 		val |= BIT(SMP2P_FLAGS_RESTART_ACK_BIT);
-	out->flags = val;
+	WRITE_ONCE(out->flags, val);
+	spin_unlock_irqrestore(&smp2p->ssr_lock, flags);
 
 	qcom_smp2p_kick(smp2p);
 }
@@ -230,8 +239,10 @@ static void qcom_smp2p_negotiate(struct qcom_smp2p *smp2p)
 	if (in->version == out->version) {
 		out->features &= in->features;
 
-		if (out->features & SMP2P_FEATURE_SSR_ACK)
-			smp2p->ssr_ack_enabled = true;
+		if (out->features & SMP2P_FEATURE_SSR_ACK) {
+			/* Publish the inbound item before allowing host requests. */
+			smp_store_release(&smp2p->ssr_ack_enabled, true);
+		}
 
 		smp2p->negotiation_done = true;
 		trace_smp2p_negotiate(smp2p->dev, out->features);
@@ -528,8 +539,38 @@ static int smp2p_update_bits(void *data, u32 mask, u32 value)
 	return 0;
 }
 
+static int smp2p_request_restart(void *data)
+{
+	struct smp2p_entry *entry = data;
+	struct qcom_smp2p *smp2p = entry->smp2p;
+	unsigned long flags;
+	u32 in, out;
+
+	/* Pair with negotiation so the inbound item is visible. */
+	if (!smp_load_acquire(&smp2p->ssr_ack_enabled))
+		return qcom_smp2p_kick(smp2p);
+
+	spin_lock_irqsave(&smp2p->ssr_lock, flags);
+	in = READ_ONCE(smp2p->in->flags);
+	out = READ_ONCE(smp2p->out->flags);
+
+	/*
+	 * The peer mirrors RESTART_DONE in its RESTART_ACK bit. If the
+	 * previous request is still pending, kick again with the same bit.
+	 */
+	if (!!(in & BIT(SMP2P_FLAGS_RESTART_ACK_BIT)) ==
+	    !!(out & BIT(SMP2P_FLAGS_RESTART_DONE_BIT)))
+		WRITE_ONCE(smp2p->out->flags,
+			   out ^ BIT(SMP2P_FLAGS_RESTART_DONE_BIT));
+
+	spin_unlock_irqrestore(&smp2p->ssr_lock, flags);
+
+	return qcom_smp2p_kick(smp2p);
+}
+
 static const struct qcom_smem_state_ops smp2p_state_ops = {
 	.update_bits = smp2p_update_bits,
+	.request_restart = smp2p_request_restart,
 };
 
 static int qcom_smp2p_claim_outbound_entry(struct qcom_smp2p *smp2p,
@@ -696,6 +737,7 @@ static int qcom_smp2p_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	smp2p->dev = &pdev->dev;
+	spin_lock_init(&smp2p->ssr_lock);
 	INIT_LIST_HEAD(&smp2p->inbound);
 	INIT_LIST_HEAD(&smp2p->outbound);
 
