@@ -37,6 +37,8 @@ struct qcom_q6v5 {
 
 	struct completion start_done;
 	struct completion stop_done;
+	bool kick_on_ready_fall;
+	bool ready_kick_armed;
 
 	int crash_reason;
 
