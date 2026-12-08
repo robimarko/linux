@@ -39,6 +39,7 @@ struct wcss_data {
 	u32 pasid;
 	const char *ss_name;
 	bool auto_boot;
+	bool kick_on_ready_fall;
 };
 
 static int wcss_sec_start(struct rproc *rproc)
@@ -51,6 +52,10 @@ static int wcss_sec_start(struct rproc *rproc)
 	if (ret)
 		return ret;
 
+	/* Some WCSS firmware waits for a kick after clearing ready. */
+	if (wcss->q6.kick_on_ready_fall)
+		xchg(&wcss->q6.ready_kick_armed, true);
+
 	ret = qcom_pas_auth_and_reset(wcss->desc->pasid);
 	if (ret) {
 		dev_err(dev, "wcss_reset failed\n");
@@ -58,6 +63,8 @@ static int wcss_sec_start(struct rproc *rproc)
 	}
 
 	ret = qcom_q6v5_wait_for_start(&wcss->q6, Q6_WAIT_TIMEOUT);
+	if (wcss->q6.kick_on_ready_fall)
+		xchg(&wcss->q6.ready_kick_armed, false);
 
 	if (ret == -ETIMEDOUT) {
 		dev_err(dev, "start timed out\n");
@@ -68,6 +75,8 @@ static int wcss_sec_start(struct rproc *rproc)
 	return 0;
 
 unprepare:
+	if (wcss->q6.kick_on_ready_fall)
+		xchg(&wcss->q6.ready_kick_armed, false);
 	qcom_q6v5_unprepare(&wcss->q6);
 
 	return ret;
@@ -301,6 +310,7 @@ static int wcss_sec_probe(struct platform_device *pdev)
 		return dev_err_probe(&pdev->dev, PTR_ERR(prng_clk),
 				     "Failed to get prng clock\n");
 
+	wcss->q6.kick_on_ready_fall = desc->kick_on_ready_fall;
 	ret = qcom_q6v5_init(&wcss->q6, pdev, rproc,
 			     WCSS_CRASH_REASON, NULL, NULL);
 	if (ret)
@@ -341,6 +351,12 @@ static const struct wcss_data wcss_sec_ipq5332_res_init = {
 	.ss_name = "q6wcss",
 };
 
+static const struct wcss_data wcss_sec_ipq8074_res_init = {
+	.pasid = WCSS_PAS_ID,
+	.ss_name = "q6wcss",
+	.kick_on_ready_fall = true,
+};
+
 static const struct wcss_data wcss_sec_ipq9574_res_init = {
 	.pasid = WCSS_PAS_ID,
 	.ss_name = "q6wcss",
@@ -349,7 +365,7 @@ static const struct wcss_data wcss_sec_ipq9574_res_init = {
 static const struct of_device_id wcss_sec_of_match[] = {
 	{ .compatible = "qcom,ipq5018-wcss-sec-pil", .data = &wcss_sec_ipq5332_res_init },
 	{ .compatible = "qcom,ipq5332-wcss-sec-pil", .data = &wcss_sec_ipq5332_res_init },
-	{ .compatible = "qcom,ipq8074-wcss-sec-pil", .data = &wcss_sec_ipq9574_res_init },
+	{ .compatible = "qcom,ipq8074-wcss-sec-pil", .data = &wcss_sec_ipq8074_res_init },
 	{ .compatible = "qcom,ipq9574-wcss-sec-pil", .data = &wcss_sec_ipq9574_res_init },
 	{ },
 };

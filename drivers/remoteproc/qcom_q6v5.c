@@ -10,6 +10,7 @@
 #include <linux/platform_device.h>
 #include <linux/interconnect.h>
 #include <linux/interrupt.h>
+#include <linux/irq.h>
 #include <linux/module.h>
 #include <linux/soc/qcom/qcom_aoss.h>
 #include <linux/soc/qcom/smem.h>
@@ -171,6 +172,30 @@ static irqreturn_t q6v5_fatal_interrupt(int irq, void *data)
 static irqreturn_t q6v5_ready_interrupt(int irq, void *data)
 {
 	struct qcom_q6v5 *q6v5 = data;
+	bool ready;
+	int ret;
+
+	if (q6v5->kick_on_ready_fall) {
+		ret = irq_get_irqchip_state(irq, IRQCHIP_STATE_LINE_LEVEL, &ready);
+		if (ret) {
+			dev_warn_ratelimited(q6v5->dev,
+					     "failed to read ready IRQ level: %d\n", ret);
+			return IRQ_HANDLED;
+		}
+
+		if (!ready) {
+			if (xchg(&q6v5->ready_kick_armed, false)) {
+				ret = qcom_smem_state_request_restart(q6v5->state);
+				if (ret)
+					dev_warn(q6v5->dev,
+						 "failed to signal restart on falling ready edge: %d\n",
+						 ret);
+				else
+					dev_dbg(q6v5->dev, "signaled restart on falling ready edge\n");
+			}
+			return IRQ_HANDLED;
+		}
+	}
 
 	complete(&q6v5->start_done);
 
@@ -322,7 +347,9 @@ int qcom_q6v5_init(struct qcom_q6v5 *q6v5, struct platform_device *pdev,
 
 	ret = devm_request_threaded_irq(&pdev->dev, q6v5->ready_irq,
 					NULL, q6v5_ready_interrupt,
-					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+					IRQF_TRIGGER_RISING | IRQF_ONESHOT |
+					(q6v5->kick_on_ready_fall ?
+					 IRQF_TRIGGER_FALLING : 0),
 					"q6v5 ready", q6v5);
 	if (ret)
 		return ret;
