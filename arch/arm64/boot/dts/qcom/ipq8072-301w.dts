@@ -218,6 +218,12 @@
 	vdd-supply = <&s3>;
 };
 
+&npu_cpr {
+	vdd-supply = <&s4>;
+
+	status = "okay";
+};
+
 &prng {
 	status = "okay";
 };
