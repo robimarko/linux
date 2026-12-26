@@ -59,6 +59,12 @@
 	status = "okay";
 };
 
+&npu_cpr {
+	vdd-supply = <&s4>;
+
+	status = "okay";
+};
+
 &pcie0 {
 	status = "okay";
 };
